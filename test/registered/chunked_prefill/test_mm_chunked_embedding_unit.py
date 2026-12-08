@@ -430,6 +430,71 @@ def test_multimodal_mask_matches_broadcast_compare(n_ids, n_placeholders, ids_dt
     assert torch.equal(mask, torch.isin(input_ids, placeholders).unsqueeze(-1))
 
 
+def test_can_skip_pre_embed_feature_move_uses_model_attribute():
+    class _DefaultModel:
+        def get_image_feature(self, items):
+            return items
+
+        def get_video_feature(self, items):
+            return items
+
+    class _DeferredModel(_DefaultModel):
+        defer_visual_feature_device_transfer = True
+
+        def get_audio_feature(self, items):
+            return items
+
+    class _DeferredSubModel(_DeferredModel):
+        pass
+
+    default_model = _DefaultModel()
+    assert not mm_schedule._can_skip_pre_embed_feature_move(
+        default_model.get_image_feature
+    )
+    assert not mm_schedule._can_skip_pre_embed_feature_move(
+        default_model.get_video_feature
+    )
+    assert not mm_schedule._can_skip_pre_embed_feature_move(lambda items: items)
+
+    for model in (_DeferredModel(), _DeferredSubModel()):
+        assert mm_schedule._can_skip_pre_embed_feature_move(model.get_image_feature)
+        assert mm_schedule._can_skip_pre_embed_feature_move(model.get_video_feature)
+        assert not mm_schedule._can_skip_pre_embed_feature_move(model.get_audio_feature)
+
+
+def test_move_items_to_device_respects_deferred_transfer():
+    class _DeferredModel:
+        defer_visual_feature_device_transfer = True
+
+        def get_image_feature(self, items):
+            return items
+
+    class _DefaultModel:
+        def get_image_feature(self, items):
+            return items
+
+    target = torch.device("meta")
+    deferred_item = MultimodalDataItem(
+        feature=torch.zeros(2, 2),
+        modality=Modality.IMAGE,
+        offsets=[(0, 1)],
+    )
+    mm_schedule._move_items_to_device(
+        [deferred_item], target, _DeferredModel().get_image_feature
+    )
+    assert deferred_item.feature.device == torch.device("cpu")
+
+    default_item = MultimodalDataItem(
+        feature=torch.zeros(2, 2),
+        modality=Modality.IMAGE,
+        offsets=[(0, 1)],
+    )
+    mm_schedule._move_items_to_device(
+        [default_item], target, _DefaultModel().get_image_feature
+    )
+    assert default_item.feature.device == target
+
+
 if __name__ == "__main__":
     import sys
 

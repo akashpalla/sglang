@@ -1267,6 +1267,7 @@ def check_not_image_generation_head(name: str) -> None:
 
 class Qwen3VLForConditionalGeneration(nn.Module):
     supports_cuda_vmm_feature_transport = True
+    defer_visual_feature_device_transfer = True
 
     # To ensure correct weight loading and mapping.
     hf_to_sglang_mapper = WeightsMapper(

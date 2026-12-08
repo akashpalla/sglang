@@ -240,10 +240,13 @@ def _discard_mismatched_cached_embedding(
 
 
 def _can_skip_pre_embed_feature_move(data_embedding_func: DataEmbeddingFunc) -> bool:
-    """Models that materialize and batch visual features inside their encoder.
+    """Whether the encoder handles its own visual feature device transfer.
 
-    instead of performing multiple H2D for each mm feature from all mm_items (followed by concatenation on device),
-    for some models which internally performs H2D on concated mm feature, these small H2D calls could be replaced with a single big H2D
+    Instead of performing multiple per-item H2D copies ahead of encoding, models
+    that materialize, batch, or stage visual features inside
+    ``get_image_feature`` / ``get_video_feature`` can set
+    ``defer_visual_feature_device_transfer = True`` to opt out of pre-moving
+    feature tensors onto the target device.
     """
     owner = getattr(data_embedding_func, "__self__", None)
     if owner is None:
@@ -253,15 +256,7 @@ def _can_skip_pre_embed_feature_move(data_embedding_func: DataEmbeddingFunc) -> 
         "get_video_feature",
     ):
         return False
-    return owner.__class__.__name__ in {
-        "Qwen3VLForConditionalGeneration",
-        "Qwen3VLMoeForConditionalGeneration",
-        "Qwen3_5ForConditionalGeneration",
-        "Qwen3_5MoeForConditionalGeneration",
-        "KimiK25ForConditionalGeneration",
-        "KimiK3ForConditionalGeneration",
-        "KimiK31ForConditionalGeneration",
-    }
+    return bool(getattr(owner, "defer_visual_feature_device_transfer", False))
 
 
 def _move_items_to_device(

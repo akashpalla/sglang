@@ -638,6 +638,7 @@ def _fused_moe_text_config(hf_config):
 
 class KimiK25ForConditionalGeneration(nn.Module):
     supports_cuda_vmm_feature_transport = True
+    defer_visual_feature_device_transfer = True
 
     # Support nvidia/Kimi-K2.5-NVFP4 naming: language_model.layers.*.
     # Ref: HF config.json for nvidia/Kimi-K2.5-NVFP4
